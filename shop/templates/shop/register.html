@@ -1,0 +1,27 @@
+{% extends 'shop/base.html' %}
+
+{% block title %}Регистрация{% endblock %}
+
+{% block content %}
+<div class="auth-wrapper">
+    <div class="auth-card">
+        <h2>📝 Создать аккаунт</h2>
+        <form method="POST">
+            {% csrf_token %}
+            {% for field in form %}
+            <div class="form-group">
+                <label>{{ field.label }}</label>
+                {{ field }}
+                {% if field.errors %}
+                    <small style="color: #ff4757; font-size: 0.8rem;">{{ field.errors|striptags }}</small>
+                {% endif %}
+            </div>
+            {% endfor %}
+            <button type="submit" class="btn-auth">Зарегистрироваться</button>
+        </form>
+        <p class="auth-link" style="text-align: center; margin-top: 20px;">
+            Уже есть аккаунт? <a href="{% url 'shop:login' %}" style="color: #ff4757;">Войти</a>
+        </p>
+    </div>
+</div>
+{% endblock %}

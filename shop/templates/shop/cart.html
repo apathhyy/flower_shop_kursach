@@ -1,0 +1,217 @@
+{% extends 'shop/base.html' %}
+
+{% block title %}Корзина{% endblock %}
+
+{% block content %}
+<div class="cart-container">
+    <div class="cart-card">
+        <h2 style="margin-bottom: 30px;">🛍️ Моя корзина</h2>
+        
+        {% if cart_items %}
+            <div class="cart-table">
+                <table id="cart-table">
+                    <thead>
+                        <tr>
+                            <th>Товар</th>
+                            <th>Количество</th>
+                            <th>Цена</th>
+                            <th>Сумма</th>
+                            <th></th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for item in cart_items %}
+                        <tr id="item-{{ item.id }}">
+                            <td style="font-weight: 500;">{{ item.product.name }}</td>
+                            <td>
+                                <div style="display: flex; align-items: center; gap: 10px;">
+                                    <button type="button" class="qty-btn" data-id="{{ item.id }}" data-delta="-1">−</button>
+                                    <span id="qty-{{ item.id }}" style="min-width: 30px; text-align: center;">{{ item.quantity }}</span>
+                                    <button type="button" class="qty-btn" data-id="{{ item.id }}" data-delta="1">+</button>
+                                </div>
+                            </td>
+                            <td>{{ item.product.price }} ₽</td>
+                            <td id="total-{{ item.id }}">{{ item.total_price }} ₽</td>
+                            <td>
+                                <button type="button" class="remove-btn" data-id="{{ item.id }}" style="background:none; border:none; color:#dc3545; cursor:pointer;">🗑️ Удалить</button>
+                            </td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+            <div class="cart-total">
+                Итого: <span id="cart-total">{{ total }}</span> ₽
+            </div>
+            <div style="margin-top: 30px; text-align: center; display: flex; gap: 15px; justify-content: center;">
+                <a href="{% url 'shop:products' %}" class="btn-outline">🌸 Продолжить покупки</a>
+                <a href="{% url 'shop:checkout' %}" class="btn-primary">✅ Оформить заказ</a>
+            </div>
+        {% else %}
+            <div class="empty-cart">
+                <div style="font-size: 80px;">🛒</div>
+                <h3>Корзина пуста</h3>
+                <a href="{% url 'shop:products' %}" class="btn-primary">🌸 Перейти в каталог</a>
+            </div>
+        {% endif %}
+    </div>
+</div>
+
+<style>
+    .qty-btn {
+        width: 30px;
+        height: 30px;
+        background: #f0f0f0;
+        border: 1px solid #ddd;
+        border-radius: 8px;
+        cursor: pointer;
+        font-size: 18px;
+        font-weight: bold;
+    }
+    .qty-btn:hover {
+        background: #ff6b9d;
+        color: white;
+    }
+    .remove-btn:hover {
+        background: #dc3545 !important;
+        color: white !important;
+        padding: 5px 10px;
+        border-radius: 8px;
+    }
+    .cart-total {
+        text-align: right;
+        margin-top: 20px;
+        padding-top: 20px;
+        border-top: 2px solid #f0f0f0;
+        font-size: 1.3rem;
+        font-weight: bold;
+    }
+</style>
+
+<script>
+function getCookie(name) {
+    let cookieValue = null;
+    if (document.cookie && document.cookie !== '') {
+        const cookies = document.cookie.split(';');
+        for (let i = 0; i < cookies.length; i++) {
+            const cookie = cookies[i].trim();
+            if (cookie.substring(0, name.length + 1) === (name + '=')) {
+                cookieValue = decodeURIComponent(cookie.substring(name.length + 1));
+                break;
+            }
+        }
+    }
+    return cookieValue;
+}
+
+// Обработчики для кнопок + и -
+document.querySelectorAll('.qty-btn').forEach(btn => {
+    btn.addEventListener('click', function() {
+        const itemId = this.getAttribute('data-id');
+        const delta = parseInt(this.getAttribute('data-delta'));
+        updateQuantity(itemId, delta);
+    });
+});
+
+// Обработчики для кнопок удаления
+document.querySelectorAll('.remove-btn').forEach(btn => {
+    btn.addEventListener('click', function() {
+        const itemId = this.getAttribute('data-id');
+        if (confirm('Удалить товар из корзины?')) {
+            removeFromCart(itemId);
+        }
+    });
+});
+
+function updateQuantity(itemId, delta) {
+    fetch(`/cart/update/${itemId}/`, {
+        method: 'POST',
+        headers: {
+            'X-CSRFToken': getCookie('csrftoken'),
+            'Content-Type': 'application/x-www-form-urlencoded',
+        },
+        body: 'delta=' + delta
+    })
+    .then(response => response.json())
+    .then(data => {
+        if (data.success) {
+            const qtySpan = document.getElementById(`qty-${itemId}`);
+            const totalSpan = document.getElementById(`total-${itemId}`);
+            const cartTotalSpan = document.getElementById('cart-total');
+
+            if (qtySpan) qtySpan.innerText = data.new_quantity;
+            if (totalSpan) totalSpan.innerHTML = data.item_total + ' ₽';
+            if (cartTotalSpan) cartTotalSpan.innerHTML = data.cart_total;
+
+            // Обновляем счётчик в шапке
+            const badge = document.querySelector('.cart-badge');
+            if (badge) {
+                if (data.cart_count > 0) {
+                    badge.innerText = data.cart_count;
+                } else {
+                    badge.remove();
+                }
+            }
+
+            if (data.new_quantity === 0) {
+                const row = document.getElementById(`item-${itemId}`);
+                if (row) row.remove();
+                showNotification('Товар удалён из корзины');
+                if (document.querySelectorAll('#cart-table tbody tr').length === 0) {
+                    location.reload();
+                }
+            } else {
+                showNotification('Количество обновлено');
+            }
+        } else {
+            showNotification('Ошибка: ' + (data.error || 'неизвестная'), true);
+        }
+    })
+    .catch(error => {
+        showNotification('Ошибка сервера', true);
+        console.error('Error:', error);
+    });
+}
+
+function removeFromCart(itemId) {
+    fetch(`/cart/remove/${itemId}/`, {
+        method: 'POST',
+        headers: {
+            'X-CSRFToken': getCookie('csrftoken'),
+            'Content-Type': 'application/x-www-form-urlencoded',
+        }
+    })
+    .then(response => response.json())
+    .then(data => {
+        if (data.success) {
+            const row = document.getElementById(`item-${itemId}`);
+            if (row) row.remove();
+
+            const cartTotalSpan = document.getElementById('cart-total');
+            if (cartTotalSpan) cartTotalSpan.innerHTML = data.cart_total;
+
+            showNotification('Товар удалён из корзины');
+
+            const badge = document.querySelector('.cart-badge');
+            if (badge) {
+                if (data.cart_count > 0) {
+                    badge.innerText = data.cart_count;
+                } else {
+                    badge.remove();
+                }
+            }
+
+            if (document.querySelectorAll('#cart-table tbody tr').length === 0) {
+                location.reload();
+            }
+        } else {
+            showNotification('Ошибка: ' + (data.error || 'неизвестная'), true);
+        }
+    })
+    .catch(error => {
+        showNotification('Ошибка сервера', true);
+        console.error('Error:', error);
+    });
+}
+</script>
+{% endblock %}

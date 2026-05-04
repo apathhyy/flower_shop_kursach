@@ -1,0 +1,107 @@
+{% extends 'shop/base.html' %}
+
+{% block title %}Каталог{% endblock %}
+
+{% block content %}
+<div class="section">
+    <h2 class="section-title">🌸 Наш каталог</h2>
+
+    <!-- Блок поиска и фильтров -->
+    <div class="filters-container">
+        <form method="GET" class="filters-form">
+            <div class="filter-row">
+                <div class="filter-group">
+                    <input type="text" name="search" placeholder="🔍 Поиск цветов..." value="{{ search_query }}" class="search-input">
+                </div>
+                <div class="filter-group">
+                    <select name="sort" class="sort-select" onchange="this.form.submit()">
+                        <option value="">📊 Сортировка</option>
+                        <option value="price_asc" {% if sort_by == 'price_asc' %}selected{% endif %}>💰 По возрастанию цены</option>
+                        <option value="price_desc" {% if sort_by == 'price_desc' %}selected{% endif %}>💰 По убыванию цены</option>
+                        <option value="name_asc" {% if sort_by == 'name_asc' %}selected{% endif %}>🔤 По названию (А-Я)</option>
+                    </select>
+                </div>
+            </div>
+            <div class="filter-row">
+                <div class="filter-group">
+                    <select name="category" class="category-select" onchange="this.form.submit()">
+                        <option value="">📁 Все категории</option>
+                        {% for category in categories %}
+                            <option value="{{ category.id }}" {% if selected_category == category.id %}selected{% endif %}>
+                                {{ category.name }}
+                            </option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="filter-group price-range">
+                    <input type="number" name="price_min" placeholder="Мин. цена" value="{{ price_min }}" class="price-input" step="10">
+                    <span>—</span>
+                    <input type="number" name="price_max" placeholder="Макс. цена" value="{{ price_max }}" class="price-input" step="10">
+                    <button type="submit" class="filter-btn">Применить</button>
+                </div>
+                {% if search_query or selected_category or price_min or price_max or sort_by %}
+                    <a href="{% url 'shop:products' %}" class="reset-btn">✖️ Сбросить</a>
+                {% endif %}
+            </div>
+        </form>
+    </div>
+
+    {% if search_query %}
+        <div class="search-results-info">
+            <p>🔍 Результаты поиска: <strong>"{{ search_query }}"</strong> (найдено: {{ products|length }})</p>
+        </div>
+    {% endif %}
+
+    {% if products %}
+        <div class="product-grid">
+            {% for product in products %}
+            <div class="product-card">
+                <a href="{% url 'shop:product_detail' product.id %}" class="product-link">
+                    {% if product.image_url %}
+                        <img class="product-image" src="{{ product.image_url }}" alt="{{ product.name }}">
+                    {% else %}
+                        <div class="product-image-placeholder" style="height: 220px; background: linear-gradient(135deg, #ff9a9e, #fecfef); display: flex; align-items: center; justify-content: center; font-size: 60px;">🌸</div>
+                    {% endif %}
+                    <div class="product-info">
+                        <h3>{{ product.name }}</h3>
+                        <div class="product-price">{{ product.price }} ₽</div>
+                        <div class="product-category-tag">{{ product.category.name }}</div>
+                        {% if user.is_authenticated %}
+                            <button class="btn-cart" onclick="event.stopPropagation(); addToCart(event, {{ product.id }})">🛒 В корзину</button>
+                        {% else %}
+                            <a href="{% url 'shop:login' %}" class="btn-outline" style="display: block; text-align: center; margin-top: 10px;" onclick="event.stopPropagation();">🔑 Войдите для покупки</a>
+                        {% endif %}
+                    </div>
+                </a>
+            </div>
+            {% endfor %}
+        </div>
+    {% else %}
+        <div class="no-results">
+            <p>😔 По вашему запросу ничего не найдено</p>
+            <a href="{% url 'shop:products' %}" class="btn-primary">Посмотреть все товары</a>
+        </div>
+    {% endif %}
+</div>
+
+<script>
+function addToCart(event, productId) {
+    event.preventDefault();
+    event.stopPropagation();
+    fetch(`/cart/add/${productId}/`, {
+        method: 'POST',
+        headers: {
+            'X-CSRFToken': getCookie('csrftoken'),
+            'Content-Type': 'application/json'
+        }
+    })
+    .then(response => response.json())
+    .then(data => {
+        if(data.success) {
+            showNotification('Товар добавлен в корзину!');
+            setTimeout(() => location.reload(), 500);
+        }
+    });
+}
+</script>
+{% endblock %}
